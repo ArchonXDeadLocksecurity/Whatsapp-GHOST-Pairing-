@@ -38,8 +38,10 @@ function printLink(link, tag = 'NEW LINK') {
   copyToClipboard(link);
 }
 
-const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
+const rl = readline.createInterface({ input: process.stdin, output: process.stdout, terminal: true });
 const ask = (q) => new Promise((r) => rl.question(q, r));
+
+let sessionRunning = false;
 
 function menu() {
   console.log(`
@@ -50,28 +52,36 @@ function menu() {
 `);
 }
 
+async function startTheSession() {
+  if (sessionRunning) { console.log('[!] session already running'); return; }
+  sessionRunning = true;
+  console.log('[*] starting session — this takes 5-15s, wait for the link');
+
+  await startSession({
+    authDir: './auth',
+    onLog: (m) => console.log(DIM + `[*] ${m}` + RST),
+    onQr: (payload) => {
+      const link = 'https://wa.me/settings/linked_devices#' + encodeURIComponent(payload);
+      printLink(link, 'NEW LINK');
+    },
+    onOpen: (jid) => {
+      console.log(GRN + `[+] CONNECTED as ${jid}` + RST);
+      console.log(DIM + '[*] session saved in ./auth — keep it safe' + RST);
+    },
+    onClose: (reason) => {
+      console.log(YEL + `[!] session closed: ${reason}` + RST);
+    },
+  });
+}
+
 async function main() {
   banner();
   while (true) {
-    menu();
+    if (!sessionRunning) menu();
     const c = (await ask('archonx> ')).trim();
 
     if (c === '1') {
-      console.log('[*] starting session — QR refresh loop running in background');
-      startSession({
-        authDir: './auth',
-        onQr: (payload) => {
-          const link = 'https://wa.me/settings/linked_devices#' + encodeURIComponent(payload);
-          printLink(link, 'NEW LINK');
-        },
-        onOpen: (jid) => {
-          console.log(GRN + `[+] CONNECTED as ${jid}` + RST);
-          console.log(DIM + '[*] session saved in ./auth — keep it safe' + RST);
-        },
-        onClose: (reason) => {
-          console.log(YEL + `[!] session closed: ${reason}` + RST);
-        },
-      });
+      await startTheSession();
     } else if (c === '2') {
       const l = latestLink();
       if (!l) { console.log('[!] no QR yet — run option 1 first'); continue; }
